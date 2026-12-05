@@ -1,0 +1,158 @@
+ESTEIRA • SUPERVISÓRIO MQTT
+
+ENTREGA
+Dashboard Streamlit em português, modo demonstração sem hardware, cliente MQTT,
+firmware Arduino para ESP32-S3 + ULN2003 + 28BYJ-48 + HC-SR04 + potenciômetro.
+Projeto de bancada/protótipo: o firmware precisa ser validado no seu hardware.
+Não é um sistema de segurança industrial certificado.
+
+1. EXECUTAR O DASHBOARD
+Recomendado: Python 3.11 ou superior. No terminal, dentro desta pasta:
+
+  python -m venv .venv
+
+Linux/macOS: source .venv/bin/activate
+Windows PowerShell: .venv\Scripts\Activate.ps1
+
+  python -m pip install -r requirements.txt
+  python -m streamlit run app.py
+
+Abra http://localhost:8501. Inicia em Demonstração. Use o potenciômetro simulado
+ou desative o manual, aplique uma velocidade e clique em Ligar motor.
+
+2. BROKER
+Instale Mosquitto no computador da rede local ou use um broker existente.
+O ESP32 e o computador devem alcançar o mesmo broker. No ESP32, localhost NÃO
+é o computador: preencha seu IP de rede em firmware/esteira/config.h.
+Para uma bancada isolada, o arquivo mosquitto-bancada.conf permite conexão sem
+senha. Execute: mosquitto -c mosquitto-bancada.conf
+Não exponha essa configuração à internet. Em rede compartilhada, configure
+usuário/senha e ACL para os tópicos da esteira. O dashboard suporta TLS; o
+firmware fornecido usa WiFiClient/TCP em rede local. Para TLS no ESP32, adapte
+para WiFiClientSecure com CA validada, sem setInsecure().
+
+3. GRAVAR ESP32-S3
+Arduino IDE: instale o pacote de placas esp32 da Espressif e selecione ESP32S3
+Dev Module ou a variante exata de sua placa. Instale PubSubClient 2.8 e
+ArduinoJson 7.x pelo gerenciador de bibliotecas. Abra
+firmware/esteira/esteira.ino e edite config.h (Wi-Fi, broker, credenciais).
+O sketch usa FreeRTOS do ESP32; motor e sensor ficam em tarefas separadas para
+que pulseIn e reconexões MQTT não bloqueiem a geração dos passos.
+
+4. LIGAÇÕES E ARQUIVO ORIGINAL
+O .ckt foi lido como ZIP/JSON, sem executar conteúdo. Ele contém ESP32-S3,
+ULN2003, 28BYJ-48, HC-SR04, fonte 5 V, potenciômetro 10 kΩ e resistores 1 kΩ/2 kΩ.
+Não há sketch no arquivo (arduino_state = arduino_off).
+Os índices de pinos 3/4/5/6/7/8/11 foram interpretados conforme a ordem J1 do
+ESP32-S3-DevKitC-1. Confira no Cirkit e nos rótulos físicos antes de ligar:
+
+  ULN2003 IN1 / IN2 / IN3 / IN4: GPIO4 / GPIO5 / GPIO6 / GPIO7
+  HC-SR04 TRIG: GPIO15
+  HC-SR04 ECHO: divisor de tensão -> GPIO16
+  Potenciômetro cursor: GPIO8; extremidades: 3V3 e GND
+  ULN2003 e HC-SR04: fonte 5 V adequada, GND comum com ESP32
+
+O divisor encontrado é ECHO -> 1 kΩ -> GPIO16 -> 2 kΩ -> GND (aprox. 3,33 V
+para ECHO a 5 V). Verifique tolerâncias e tensão real; não conecte ECHO de 5 V
+diretamente ao GPIO. Evite alimentação simultânea indevida via USB e pino 5V.
+O motor é alimentado pelo driver, nunca diretamente pelos GPIOs.
+
+5. OPERAÇÃO
+- Manual habilitado: potenciômetro determina a velocidade. Após inicializar,
+  trocar para manual ou parar, leve o potenciômetro a zero para rearmar.
+- Desativar manual: ESP32 ignora o potenciômetro, para e zera a referência.
+  Aplique um percentual no painel, depois clique em Ligar motor.
+- Parar motor funciona nos dois modos, quando há comunicação.
+- Zerar contador altera o contador no ESP32. Se há um objeto sob o sensor,
+  ele não é contado novamente até sair e um novo objeto entrar.
+- A contagem é volátil: reiniciar ou desligar o ESP32 zera o total.
+- Contagem usa duas leituras válidas consecutivas, com detecção abaixo de
+  10 cm e liberação acima de 14 cm. Ajuste DETECT_CM e RELEASE_CM à geometria.
+  Objetos precisam ficar visíveis e separados por pelo menos ~180 ms para
+  detecção consistente. Valide com a velocidade e espaçamento reais.
+- Sensor inválido produz aviso; não para automaticamente o motor.
+- Sem encoder, RPM é estimada pelos passos emitidos: perdas de passo, folga
+  e redução mecânica não são medidas. Calibre STEPS_PER_REV e MAX_RPM.
+- Percentual é referência de velocidade, NÃO potência em watts.
+- No modo remoto, falta de heartbeat do painel por 6 s para o motor. Perda
+  da conexão MQTT também para o remoto. Reconectar não religa automaticamente.
+  No modo manual, a operação local continua sem rede.
+- Use uma única sessão de operador. Não há arbitragem entre vários painéis.
+  Fechar uma sessão pode deixar sua conexão de leitura viva no servidor;
+  sem a página ativa, ela não envia heartbeat. Desconectar encerra o cliente.
+- Parada via MQTT não substitui circuito de parada de emergência.
+
+6. CONTRATO MQTT
+Tópico base padrão: planta/esteira01 (alterável na interface e config.h).
+Todos os comandos e estados são QoS 0 e NÃO retidos; status é retido.
+Telemetria a cada 500 ms. Painel atualiza a cada 1 s, bloqueia após 4 s sem dados.
+Estado retido é ignorado para evitar habilitar comandos com telemetria velha.
+O firmware cria uma nova session a cada conexão. Não retenha comandos no broker.
+
+ESP32 publica planta/esteira01/state:
+{"session":"abc123","speed_pct":40,"rpm_estimated":3.1,"count":12,
+ "manual_enabled":false,"running":true,"sensor_ok":true,
+ "object_present":false,"distance_cm":30.5}
+
+Painel publica planta/esteira01/command:
+{"id":"identificador-unico","session":"abc123","action":"set_manual","value":false}
+Ações: set_manual (bool), set_speed (0..100), set_running (bool), reset_count,
+heartbeat. Use a session da telemetria recente. IDs recentes duplicados não
+são executados novamente (janela dos últimos 16 comandos). Não há replay/retry
+automático. Sem confirmação em 5 s, o painel informa falha de confirmação.
+
+ESP32 publica planta/esteira01/ack:
+{"id":"identificador-unico","result":"aplicado"}
+Confirmação significa aceitação pelo firmware, não comprovação mecânica.
+ESP32 publica planta/esteira01/status: online / offline (Last Will).
+
+7. FONTES TÉCNICAS CONSULTADAS
+Streamlit fragment/atualização periódica:
+https://docs.streamlit.io/develop/api-reference/execution-flow/st.fragment
+Paho MQTT, callbacks v2 e thread de rede:
+https://eclipse.dev/paho/files/paho.mqtt.python/html/client.html
+Pinagem ESP32-S3-DevKitC-1:
+https://docs.espressif.com/projects/esp-idf/en/v5.2.1/esp32s3/hw-reference/esp32s3/user-guide-devkitc-1.html
+
+8. VISUAL ATUALIZADO
+Tema claro com cartões brancos e detalhes azul-escuro. Mostrador semicircular
+0–100% para referência de acionamento; não é potência elétrica medida.
+Indicador superior direito verde apenas quando conectado ao broker E com
+telemetria recente do ESP32; vermelho em desconexão e no modo demonstração.
+Rolamentos e correia animados proporcionalmente às RPM estimadas. Sem dados
+recentes ou com motor parado, a animação para. Caixa aparece na detecção válida
+do sensor. A posição é ilustrativa: um único HC-SR04 não mede deslocamento ao
+longo da esteira. Atualização de dados a cada segundo; movimentos curtos podem
+não aparecer entre duas atualizações. A contagem continua sendo feita no ESP32.
+
+9. REVISÃO DO PAINEL
+Tema azul-escuro, controles superiores e histórico inferior em largura total.
+Removidas as frases sob a esteira e a referência a watts no mostrador.
+Potência de velocidade = percentual normalizado do potenciômetro:
+100 * leitura ADC / 4095 (ADC de 12 bits). O firmware mantém a zona morta
+abaixo de 3% em zero. Mínimo 0%, máximo 100%. Referência de RPM =
+percentual / 100 * MAX_RPM: com MAX_RPM=8, 50% corresponde a 4 RPM.
+RPM estimada exibida continua calculada pelos passos efetivamente emitidos.
+Em modo remoto, o percentual é recebido do comando MQTT.
+
+10. CONTROLADOR INTERATIVO
+Fundo branco com detalhes azuis. Ordem: dados, controles, esteira e histórico.
+O velocímetro em speed_dial/index.html é um componente local do Streamlit.
+No modo remoto, clique no arco, arraste o ponteiro, use +/− ou as setas
+do teclado para selecionar 0–100%. Clique Aplicar velocidade para enviar
+o comando MQTT. O campo Velocidade confirmada mostra o estado do ESP32.
+Sem telemetria ou no modo manual, o controlador fica bloqueado.
+Copie a pasta speed_dial junto com app.py ao transferir o projeto.
+
+11. DOIS VELOCÍMETROS
+O cartão superior Potência de velocidade mostra o percentual confirmado
+recebido do ESP32 (ou simulado no modo demonstração), sem permitir ajustes.
+Sem telemetria recente, mostra um traço. O velocímetro na área de controles
+continua interativo; a velocidade escolhida é enviada ao clicar Aplicar.
+
+12. INDICADOR DE CONEXÃO
+Verde: Conectado MQTT / ESP32 (broker conectado e telemetria recente).
+Vermelho: Desconectado MQTT / ESP32 (sem conexão ou sem dados recentes).
+Cinza: Demonstração · sem conexão MQTT. Cor e texto usam o mesmo estado.
+Texto protegido contra tradução automática. Após atualizar, recarregue
+a página com Ctrl+Shift+R para remover texto antigo no navegador.

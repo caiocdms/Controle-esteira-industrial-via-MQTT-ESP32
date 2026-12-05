@@ -1,0 +1,33 @@
+VALIDAÇÃO DA ENTREGA
+
+9 testes aprovados (pytest):
+- 6 casos de rejeição de telemetria inválida
+- fluxo de modo remoto, velocidade, ligar, parar e zerar no Streamlit AppTest
+- bloqueio dos comandos sem ESP32 online
+- broker MQTT local real: telemetria, comando, confirmação, timeout e estado retido
+
+Interface aberta e inspecionada no navegador local.
+Ambiente: Python 3.14; Streamlit 1.68.0; Paho MQTT 2.2.0; Pandas 3.1.2.
+Para repetir: pip install -r requirements-test.txt
+Depois: python -m pytest tests -q
+
+Limites: firmware não compilado nesta sessão (Arduino CLI/IDE indisponível).
+Sem acesso ao ESP32 físico, motor, sensor ou broker do usuário.
+Pinagem inferida; confirmar fisicamente antes da energização.
+A integração testada usa um cliente Python representando o dispositivo,
+não executa o firmware nem valida temporização ou comportamento mecânico.
+
+Atualização visual: 9 testes aprovados novamente. Verificados no navegador
+mostrador 30%, animação em 2,4 RPM simuladas, caixa na detecção, tema claro
+e indicador vermelho no modo demonstração. Nenhum hardware foi acionado.
+
+Revisão azul-escuro: nove testes aprovados; layout inspecionado no navegador.
+Controles no topo, mostrador percentual, textos removidos e histórico inferior.
+
+Controlador interativo: nove testes aprovados. No navegador, seleção de
+50% pelo teclado e 75% clicando no arco; aplicação confirmada no modo
+demonstração. Dados no topo e controles intermediários verificados.
+
+Correção do indicador: 9 testes sem rede aprovados, incluindo transições
+demo -> MQTT offline -> online -> telemetria expirada -> desconectar -> demo.
+Teste de broker local não repetido nesta alteração de interface.
