@@ -406,6 +406,10 @@ No firmware adaptado, quando o controle é remoto, ausência de heartbeat por ma
 Esses são parâmetros de software, não garantias de latência ou tempo máximo de parada física. A proteção por heartbeat não substitui uma parada de emergência independente da comunicação.
 
 ## 6. Dashboard supervisório
+<img width="1914" height="958" alt="image" src="https://github.com/user-attachments/assets/d92d1de3-95bf-4fa3-8fee-c3a15805b0ab" />
+<img width="1925" height="899" alt="image" src="https://github.com/user-attachments/assets/ed31c0f4-3ca8-4c24-b792-c5743e26875c" />
+
+
 
 O dashboard foi desenvolvido em **Python com Streamlit**, utilizando Paho MQTT para a troca de mensagens, Pandas para organizar o histórico e um componente HTML/JavaScript local para o velocímetro interativo.
 
