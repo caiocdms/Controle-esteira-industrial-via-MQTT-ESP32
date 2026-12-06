@@ -69,6 +69,8 @@ flowchart LR
 O ESP32 executa a lógica de controle. O dashboard não gera diretamente os sinais das bobinas, e o broker não decide quando ligar ou desligar o motor: ambos dependem da lógica implementada no firmware.
 
 ## 3. Circuito e componentes
+<img width="787" height="534" alt="image" src="https://github.com/user-attachments/assets/e482e89e-5498-4762-ae7b-8799b180eee3" />
+
 
 ### 3.1 Componentes utilizados
 
