@@ -13,7 +13,7 @@
 const char* ssid = "Sua_rede";    
 const char* password = "Senha_do_wifi";
 const char* mqtt_server = "IP__seu_computador";
-const uint16_t mqtt_port = 1883;
+const uint16_t mqtt_port = Porta_escolhida;
 const char* BASE_TOPIC = "planta/esteira01";
 const char* mqtt_user = "esteira";
 const char* mqtt_pass = "SENHA_MQTT";
